@@ -11,6 +11,7 @@ import { calculateQuote } from "@/services/matching.service";
 import { findDriverByUserId } from "@/repositories/driver.repository";
 import { notify } from "@/lib/notifications/notification.service";
 import { findUserById } from "@/repositories/user.repository";
+import { prisma } from "@/lib/db/prisma";
 
 const REQUEST_TTL_HOURS = 24;
 
@@ -37,40 +38,93 @@ export async function POST(req: NextRequest) {
   const parsed = CreateTripRequestSchema.safeParse(body);
   if (!parsed.success) return Errors.validation(parsed.error.errors[0].message);
 
-  const { pickup, dropoff, ...rest } = parsed.data;
+  const { pickup, dropoff, voucherCode, ...rest } = parsed.data;
 
-  const { distanceKm, durationMin, quotedPrice } = await calculateQuote(
-    pickup.lat,
-    pickup.lng,
-    dropoff.lat,
-    dropoff.lng,
-  );
+  let distanceKm: number, durationMin: number, basePrice: number;
+  try {
+    const q = await calculateQuote(pickup.lat, pickup.lng, dropoff.lat, dropoff.lng);
+    distanceKm = q.distanceKm;
+    durationMin = q.durationMin;
+    basePrice = q.quotedPrice;
+  } catch (e) {
+    return Errors.internal((e as Error).message ?? "Không tính được giá chuyến");
+  }
 
-  const request = await createTripRequest({
-    customer: { connect: { id: auth.payload.userId } },
-    pickupLat: pickup.lat,
-    pickupLng: pickup.lng,
-    pickupAddress: rest.pickupAddress,
-    dropoffLat: dropoff.lat,
-    dropoffLng: dropoff.lng,
-    dropoffAddress: rest.dropoffAddress,
-    departureTime: new Date(rest.departureTime),
-    seats: rest.seats,
-    cargoWeightKg: rest.cargoWeightKg,
-    bookingMode: rest.bookingMode,
-    targetDriverId: rest.targetDriverId,
-    quotedPrice,
-    distanceKm,
-    durationMin,
-    expiresAt: new Date(Date.now() + REQUEST_TTL_HOURS * 60 * 60 * 1000),
-  });
+  // Apply voucher discount if provided
+  let quotedPrice = basePrice;
+  let appliedVoucher: { id: string } | null = null;
+  if (voucherCode) {
+    const now = new Date();
+    const voucher = await prisma.voucher.findUnique({ where: { code: voucherCode.toUpperCase() } });
+    if (voucher && voucher.status === "ACTIVE" && now >= voucher.startsAt && now <= voucher.expiresAt) {
+      const userUsage = await prisma.voucherUsage.count({
+        where: { voucherId: voucher.id, userId: auth.payload.userId },
+      });
+      if (userUsage < voucher.userLimit && (voucher.usageLimit === null || voucher.usedCount < voucher.usageLimit) && basePrice >= voucher.minOrderValue) {
+        let discount = 0;
+        if (voucher.type === "PERCENT") {
+          discount = Math.round(basePrice * (voucher.value / 100));
+          if (voucher.maxDiscount) discount = Math.min(discount, voucher.maxDiscount);
+        } else if (voucher.type === "FIXED_AMOUNT") {
+          discount = Math.min(voucher.value, basePrice);
+        } else if (voucher.type === "FREE_TRIP") {
+          discount = basePrice;
+        }
+        quotedPrice = Math.max(0, basePrice - discount);
+        appliedVoucher = { id: voucher.id };
+      }
+    }
+  }
+
+  let request: Awaited<ReturnType<typeof createTripRequest>>;
+  try {
+    request = await createTripRequest({
+      customer: { connect: { id: auth.payload.userId } },
+      passengerName: rest.passengerName,
+      passengerPhone: rest.passengerPhone,
+      note: rest.note,
+      pickupLat: pickup.lat,
+      pickupLng: pickup.lng,
+      pickupAddress: rest.pickupAddress,
+      dropoffLat: dropoff.lat,
+      dropoffLng: dropoff.lng,
+      dropoffAddress: rest.dropoffAddress,
+      departureTime: new Date(rest.departureTime),
+      seats: rest.seats,
+      cargoWeightKg: rest.cargoWeightKg,
+      bookingMode: rest.bookingMode,
+      targetDriverId: rest.targetDriverId,
+      quotedPrice,
+      distanceKm,
+      durationMin,
+      expiresAt: new Date(Date.now() + REQUEST_TTL_HOURS * 60 * 60 * 1000),
+    });
+  } catch (e) {
+    return Errors.internal((e as Error).message ?? "Không tạo được yêu cầu chuyến");
+  }
+
+  // Record voucher usage so it cannot be double-spent
+  if (appliedVoucher) {
+    await prisma.$transaction([
+      prisma.voucherUsage.create({
+        data: {
+          voucherId: appliedVoucher.id,
+          userId: auth.payload.userId,
+          discount: basePrice - quotedPrice,
+        },
+      }),
+      prisma.voucher.update({
+        where: { id: appliedVoucher.id },
+        data: { usedCount: { increment: 1 } },
+      }),
+    ]);
+  }
 
   if (rest.bookingMode === "DIRECT_BOOK" && rest.targetDriverId) {
     const targetDriver = await findDriverByUserId(rest.targetDriverId);
     if (targetDriver) {
       await createMatch({
         request: { connect: { id: request.id } },
-        driverRoute: { connect: { id: "placeholder" } },
         driverProfile: { connect: { id: targetDriver.id } },
         detourKm: 0,
         fareShare: quotedPrice,

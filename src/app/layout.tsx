@@ -1,9 +1,9 @@
-import type { Metadata } from "next";
+﻿import type { Metadata } from "next";
 import { Providers } from "./providers";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Thuận Đường – AI Routing",
+  title: "Thuận Chuyến – AI Routing",
   description: "Nền tảng ghép chuyến xe liên tỉnh thế hệ mới, tối ưu lộ trình bằng AI",
 };
 

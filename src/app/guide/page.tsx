@@ -1,6 +1,11 @@
-import Link from "next/link";
+﻿import Link from "next/link";
+import dynamic from "next/dynamic";
 
-export const metadata = { title: "Hướng dẫn sử dụng – Thuận Đường" };
+const HowItWorksSection   = dynamic(() => import("./_GuideIcons").then(m => ({ default: m.HowItWorksSection })),   { ssr: false });
+const CustomerFeaturesSection = dynamic(() => import("./_GuideIcons").then(m => ({ default: m.CustomerFeaturesSection })), { ssr: false });
+const DriverCardsSection  = dynamic(() => import("./_GuideIcons").then(m => ({ default: m.DriverCardsSection })),  { ssr: false });
+
+export const metadata = { title: "Hướng dẫn sử dụng – Thuận Chuyến" };
 
 export default function GuidePage() {
   return (
@@ -18,7 +23,7 @@ export default function GuidePage() {
           fontWeight: 800, fontSize: 18, color: "#f1f5f9", textDecoration: "none",
           display: "flex", alignItems: "center", gap: 8,
         }}>
-          🚌 <span style={{ background: "linear-gradient(90deg,#6366f1,#22d3ee)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>Thuận Đường</span>
+          🚌 <span style={{ background: "linear-gradient(90deg,#6366f1,#22d3ee)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>Thuận Chuyến</span>
         </Link>
         <Link href="/login" style={{
           padding: "8px 18px", background: "linear-gradient(135deg,#6366f1,#4f46e5)",
@@ -46,7 +51,7 @@ export default function GuidePage() {
         <h1 style={{ fontSize: "clamp(28px,5vw,56px)", fontWeight: 800, lineHeight: 1.1, marginBottom: 16 }}>
           Bắt đầu với{" "}
           <span style={{ background: "linear-gradient(90deg,#6366f1,#22d3ee)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>
-            Thuận Đường
+            Thuận Chuyến
           </span>
         </h1>
         <p style={{ color: "#94a3b8", fontSize: 17, maxWidth: 600, margin: "0 auto 40px" }}>
@@ -65,40 +70,17 @@ export default function GuidePage() {
 
         {/* How it works */}
         <Section title="Cách hoạt động" subtitle="3 bước đơn giản">
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))", gap: 20 }}>
-            <Step num={1} icon="📍" title="Nhập điểm đón & trả" color="#6366f1"
-              desc="Nhập điểm đón, điểm trả và giờ khởi hành mong muốn. Hệ thống tự tìm tài xế phù hợp." />
-            <Step num={2} icon="🤖" title="AI ghép chuyến" color="#22d3ee"
-              desc="Thuật toán tự động xếp bạn vào cuốc gần nhất. Bạn nhận thông báo khi có tài xế nhận." />
-            <Step num={3} icon="🚌" title="Lên xe & đi" color="#a855f7"
-              desc="Theo dõi xe real-time trên bản đồ. Trả tiền qua VNPay, MoMo hoặc ví Thuận Đường." />
-          </div>
+          <HowItWorksSection />
         </Section>
 
         {/* For customers */}
         <Section title="Dành cho Khách hàng" subtitle="Đặt xe chưa bao giờ dễ đến thế">
-          <FeatureGrid items={[
-            { icon: "🔍", title: "Xem Feed tài xế", desc: "Duyệt danh sách tài xế khớp lộ trình, so sánh giá và đánh giá trực tiếp" },
-            { icon: "💰", title: "Báo giá tức thì", desc: "Nhập điểm đón/trả → nhận ngay giá ước tính trước khi đặt" },
-            { icon: "📱", title: "Theo dõi real-time", desc: "Biết mình là khách số mấy, xe đang đón ai, ETA chính xác" },
-            { icon: "⭐", title: "Đánh giá tài xế", desc: "Sau mỗi chuyến, đánh giá và để lại nhận xét giúp cộng đồng" },
-            { icon: "💳", title: "Nhiều cổng thanh toán", desc: "VNPay, MoMo, chuyển khoản. Tự động hoàn tiền nếu có sự cố" },
-            { icon: "🛡️", title: "Bảo vệ người dùng", desc: "Báo cáo tài xế trực tiếp, admin xử lý trong 24h" },
-          ]} />
+          <CustomerFeaturesSection />
         </Section>
 
         {/* For drivers */}
         <Section title="Dành cho Tài xế" subtitle="Kiếm thêm trên mỗi chuyến đã có sẵn">
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-            <InfoCard icon="📋" title="Đăng ký KYC dễ dàng"
-              desc="Upload CCCD, bằng lái, đăng ký xe. Admin duyệt trong 24-48h." color="#6366f1" />
-            <InfoCard icon="🗺️" title="Đăng lộ trình cố định"
-              desc="Mỗi ngày bạn chạy tuyến nào, đăng một lần. Hệ thống tự ghép khách." color="#22d3ee" />
-            <InfoCard icon="👥" title="Gom nhiều khách/cuốc"
-              desc="1 chuyến Hà Nội – Đà Nẵng có thể đón 3-4 khách dọc đường, tối ưu lợi nhuận." color="#a855f7" />
-            <InfoCard icon="💰" title="Ví an toàn"
-              desc="Tiền tự cộng vào ví sau 3 ngày hoàn thành chuyến. Rút bất cứ lúc nào." color="#34d399" />
-          </div>
+          <DriverCardsSection />
           <div style={{
             marginTop: 20, padding: "20px 24px",
             background: "rgba(99,102,241,.08)", border: "1px solid rgba(99,102,241,.2)",
@@ -203,7 +185,7 @@ export default function GuidePage() {
               },
               {
                 q: "Ứng dụng có hoạt động ngoài giờ không?",
-                a: "Có. Thuận Đường hoạt động 24/7. Tài xế bật trạng thái Online khi muốn nhận chuyến, tắt khi muốn nghỉ.",
+                a: "Có. Thuận Chuyến hoạt động 24/7. Tài xế bật trạng thái Online khi muốn nhận chuyến, tắt khi muốn nghỉ.",
               },
               {
                 q: "Làm sao biết xe đang đến đón tôi?",
@@ -313,56 +295,3 @@ function Section({ title, subtitle, children }: { title: string; subtitle: strin
   );
 }
 
-function Step({ num, icon, title, desc, color }: { num: number; icon: string; title: string; desc: string; color: string }) {
-  return (
-    <div style={{
-      background: "rgba(255,255,255,.03)", border: "1px solid rgba(99,102,241,.12)",
-      borderRadius: 14, padding: "22px 20px", position: "relative", overflow: "hidden",
-    }}>
-      <div style={{
-        position: "absolute", top: 12, right: 16,
-        fontSize: 48, fontWeight: 900, color: color, opacity: .08,
-        fontFamily: "monospace",
-      }}>{String(num).padStart(2, "0")}</div>
-      <div style={{ fontSize: 28, marginBottom: 10 }}>{icon}</div>
-      <h3 style={{ color: "#f1f5f9", fontWeight: 600, fontSize: 15, marginBottom: 6 }}>{title}</h3>
-      <p style={{ color: "#94a3b8", fontSize: 13, lineHeight: 1.6 }}>{desc}</p>
-    </div>
-  );
-}
-
-function FeatureGrid({ items }: { items: { icon: string; title: string; desc: string }[] }) {
-  return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 14 }}>
-      {items.map((item) => (
-        <div key={item.title} style={{
-          background: "rgba(255,255,255,.02)", border: "1px solid rgba(99,102,241,.12)",
-          borderRadius: 12, padding: "18px",
-          transition: "border-color .2s",
-        }}>
-          <div style={{ fontSize: 24, marginBottom: 8 }}>{item.icon}</div>
-          <h4 style={{ color: "#e2e8f0", fontWeight: 600, fontSize: 14, marginBottom: 4 }}>{item.title}</h4>
-          <p style={{ color: "#64748b", fontSize: 13, lineHeight: 1.5 }}>{item.desc}</p>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function InfoCard({ icon, title, desc, color }: { icon: string; title: string; desc: string; color: string }) {
-  return (
-    <div style={{
-      background: "rgba(255,255,255,.02)", border: `1px solid ${color}25`,
-      borderRadius: 12, padding: "18px",
-    }}>
-      <div style={{
-        width: 38, height: 38, borderRadius: 9,
-        background: `${color}18`, border: `1px solid ${color}30`,
-        display: "flex", alignItems: "center", justifyContent: "center",
-        fontSize: 18, marginBottom: 10,
-      }}>{icon}</div>
-      <h4 style={{ color: "#e2e8f0", fontWeight: 600, fontSize: 14, marginBottom: 6 }}>{title}</h4>
-      <p style={{ color: "#64748b", fontSize: 13, lineHeight: 1.6 }}>{desc}</p>
-    </div>
-  );
-}

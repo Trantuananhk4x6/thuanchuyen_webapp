@@ -16,26 +16,80 @@ export interface OptimizedStop extends StopPoint {
 }
 
 /**
- * Heuristic mặc định: project mỗi điểm lên polyline tuyến,
- * sắp xếp theo vị trí chiếu tăng dần → tự đảm bảo PICKUP < DROPOFF cùng khách.
- *
- * Dùng khoảng cách Haversine để ước lượng vị trí chiếu vì không có PostGIS phía JS.
- * (Thực tế tốt hơn nên chạy ST_LineLocatePoint trong Postgres.)
+ * Nearest-neighbor greedy dùng Goong DistanceMatrix (đường thực tế).
+ * Ràng buộc: DROPOFF_i chỉ được thăm sau khi PICKUP_i của cùng khách đã được thăm.
+ * Fallback về Haversine nếu Goong API lỗi.
  */
-export function heuristicOptimize(
+export async function heuristicOptimize(
+  stops: StopPoint[],
+  driverLat: number,
+  driverLng: number,
+): Promise<OptimizedStop[]> {
+  if (stops.length === 0) return [];
+
+  try {
+    const allPoints = [
+      { lat: driverLat, lng: driverLng },
+      ...stops.map((s) => ({ lat: s.lat, lng: s.lng })),
+    ];
+    const matrix = await getDistanceMatrix(allPoints, allPoints);
+
+    const n = stops.length;
+    const visited = new Set<number>();
+    const order: number[] = [];
+    let current = 0; // driver position = index 0 in matrix
+
+    while (order.length < n) {
+      let best = -1;
+      let bestDuration = Infinity;
+
+      for (let i = 0; i < n; i++) {
+        if (visited.has(i)) continue;
+        if (stops[i].type === "DROPOFF") {
+          const pickupIdx = stops.findIndex(
+            (s) => s.tripPassengerId === stops[i].tripPassengerId && s.type === "PICKUP",
+          );
+          if (pickupIdx !== -1 && !visited.has(pickupIdx)) continue;
+        }
+        const duration = matrix[current][i + 1].durationS;
+        if (duration < bestDuration) {
+          bestDuration = duration;
+          best = i;
+        }
+      }
+
+      if (best === -1) break;
+      visited.add(best);
+      order.push(best);
+      current = best + 1;
+    }
+
+    // Fallback nếu không sắp xếp được hết (không nên xảy ra)
+    if (order.length < n) return haversineHeuristic(stops, driverLat, driverLng);
+
+    let pickupOrder = 1;
+    return order.map((idx, pos) => ({
+      ...stops[idx],
+      order: pos + 1,
+      pickupOrder: stops[idx].type === "PICKUP" ? pickupOrder++ : undefined,
+    }));
+  } catch {
+    return haversineHeuristic(stops, driverLat, driverLng);
+  }
+}
+
+function haversineHeuristic(
   stops: StopPoint[],
   driverLat: number,
   driverLng: number,
 ): OptimizedStop[] {
-  const withProjection = stops.map((s) => ({
-    ...s,
-    projection: haversineDistance(driverLat, driverLng, s.lat, s.lng),
-  }));
-
-  withProjection.sort((a, b) => a.projection - b.projection);
-
+  const sorted = [...stops].sort(
+    (a, b) =>
+      haversineDistance(driverLat, driverLng, a.lat, a.lng) -
+      haversineDistance(driverLat, driverLng, b.lat, b.lng),
+  );
   let pickupOrder = 1;
-  return withProjection.map((s, i) => ({
+  return sorted.map((s, i) => ({
     ...s,
     order: i + 1,
     pickupOrder: s.type === "PICKUP" ? pickupOrder++ : undefined,
@@ -79,7 +133,7 @@ export async function tspOptimize(
   }
 
   if (bestPerm.length === 0) {
-    return heuristicOptimize(stops, driverLat, driverLng);
+    return await heuristicOptimize(stops, driverLat, driverLng);
   }
 
   let pickupOrder = 1;

@@ -73,3 +73,88 @@ export const ListQuerySchema = z.object({
   from: z.string().datetime().optional(),
   to: z.string().datetime().optional(),
 });
+
+export const CreateVoucherSchema = z.object({
+  code: z.string().min(3).max(20).toUpperCase(),
+  name: z.string().min(3).max(100),
+  description: z.string().max(500).optional(),
+  type: z.enum(["PERCENT", "FIXED_AMOUNT", "FREE_TRIP"]),
+  value: z.number().min(0),
+  minOrderValue: z.number().int().min(0).default(0),
+  maxDiscount: z.number().int().min(0).optional(),
+  usageLimit: z.number().int().min(1).optional(),
+  userLimit: z.number().int().min(1).default(1),
+  startsAt: z.string().datetime(),
+  expiresAt: z.string().datetime(),
+  targetRole: z.enum(["CUSTOMER", "DRIVER"]).optional(),
+});
+
+export const UpdateVoucherSchema = z.object({
+  name: z.string().min(3).max(100).optional(),
+  description: z.string().max(500).optional(),
+  status: z.enum(["ACTIVE", "PAUSED"]).optional(),
+  usageLimit: z.number().int().min(1).optional(),
+  expiresAt: z.string().datetime().optional(),
+});
+
+export const CreateBannerSchema = z.object({
+  title: z.string().min(2).max(200),
+  imageUrl: z.string().url(),
+  linkUrl: z.string().url().optional(),
+  position: z.enum(["HOME_TOP", "HOME_BOTTOM", "TRIP_LISTING", "BOOKING_CONFIRM"]),
+  sortOrder: z.number().int().min(0).default(0),
+  active: z.boolean().default(true),
+  startsAt: z.string().datetime().optional(),
+  expiresAt: z.string().datetime().optional(),
+});
+
+export const UpdateBannerSchema = z.object({
+  title: z.string().min(2).max(200).optional(),
+  imageUrl: z.string().url().optional(),
+  linkUrl: z.string().url().optional().nullable(),
+  position: z.enum(["HOME_TOP", "HOME_BOTTOM", "TRIP_LISTING", "BOOKING_CONFIRM"]).optional(),
+  sortOrder: z.number().int().min(0).optional(),
+  active: z.boolean().optional(),
+  startsAt: z.string().datetime().optional().nullable(),
+  expiresAt: z.string().datetime().optional().nullable(),
+});
+
+export const CreateEventSchema = z.object({
+  name: z.string().min(3).max(100),
+  description: z.string().min(10).max(2000),
+  imageUrl: z.string().url().optional(),
+  type: z.enum(["CASHBACK", "DOUBLE_POINT", "DISCOUNT", "FREE_RIDE", "STREAK_BONUS", "REFERRAL"]),
+  config: z.record(z.unknown()),
+  targetAudience: z.enum(["ALL", "NEW_USER", "DRIVER", "CUSTOMER"]).default("ALL"),
+  startsAt: z.string().datetime(),
+  endsAt: z.string().datetime(),
+  budget: z.number().int().min(0).optional(),
+});
+
+export const UpdateEventSchema = z.object({
+  name: z.string().min(3).max(100).optional(),
+  description: z.string().min(10).max(2000).optional(),
+  imageUrl: z.string().url().optional().nullable(),
+  status: z.enum(["DRAFT", "ACTIVE", "ENDED"]).optional(),
+  config: z.record(z.unknown()).optional(),
+  endsAt: z.string().datetime().optional(),
+  budget: z.number().int().min(0).optional().nullable(),
+});
+
+const BLOG_CATEGORIES = ["TIN_TUC", "KHUYEN_MAI", "HUONG_DAN", "CAU_CHUYEN", "THI_TRUONG"] as const;
+
+export const CreateBlogPostSchema = z.object({
+  slug:       z.string().min(3).max(120).regex(/^[a-z0-9-]+$/, "Slug chỉ gồm a-z, 0-9 và dấu gạch ngang"),
+  title:      z.string().min(5).max(200),
+  summary:    z.string().min(20).max(500),
+  content:    z.string().min(50),
+  coverImage: z.string().url().optional().nullable(),
+  tags:       z.array(z.string().max(30)).max(10).default([]),
+  category:   z.enum(BLOG_CATEGORIES).default("TIN_TUC"),
+  seoTitle:   z.string().max(70).optional().nullable(),
+  seoDesc:    z.string().max(160).optional().nullable(),
+  readTime:   z.number().int().min(1).max(120).default(3),
+  status:     z.enum(["DRAFT", "PUBLISHED", "ARCHIVED"]).default("DRAFT"),
+});
+
+export const UpdateBlogPostSchema = CreateBlogPostSchema.partial();

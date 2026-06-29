@@ -15,6 +15,7 @@ export async function createUploadSignedUrl(
   expiresInSeconds = 300,
 ): Promise<string> {
   const supabase = createServiceClient();
+  if (!supabase) throw new Error("Supabase Storage chưa được cấu hình");
   const { data, error } = await supabase.storage
     .from(bucket)
     .createSignedUploadUrl(path);
@@ -32,6 +33,7 @@ export async function createDownloadSignedUrl(
   expiresInSeconds = 3600,
 ): Promise<string> {
   const supabase = createServiceClient();
+  if (!supabase) throw new Error("Supabase Storage chưa được cấu hình");
   const { data, error } = await supabase.storage
     .from(bucket)
     .createSignedUrl(path, expiresInSeconds);

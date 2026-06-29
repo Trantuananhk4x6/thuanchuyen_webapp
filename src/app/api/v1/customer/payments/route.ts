@@ -28,7 +28,6 @@ export async function POST(req: NextRequest) {
     auth.payload.userId,
     parsed.data.gateway,
     myPassenger.fareShare,
-    ipAddr,
   );
 
   return created(result);

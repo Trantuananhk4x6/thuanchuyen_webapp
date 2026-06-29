@@ -28,11 +28,13 @@ export default function AdminWithdrawalsPage() {
   const [actionId, setActionId] = useState<string | null>(null);
   const [rejectNote, setRejectNote] = useState("");
   const [rejectTarget, setRejectTarget] = useState<string | null>(null);
+  const [error, setError] = useState("");
 
   const load = () => {
-    setLoading(true);
+    setLoading(true); setError("");
     api.get<{ items: Withdrawal[] }>(`/admin/withdrawals?status=${status}&limit=50`)
       .then((r) => setItems(r.data.items))
+      .catch(() => setError("Không tải được dữ liệu rút tiền"))
       .finally(() => setLoading(false));
   };
 
@@ -66,6 +68,10 @@ export default function AdminWithdrawalsPage() {
           <option value="DONE">Hoàn tất</option>
         </select>
       </div>
+
+      {error && (
+        <div className="alert alert-error mb-4">{error}</div>
+      )}
 
       {rejectTarget && (
         <div className="card mb-4">

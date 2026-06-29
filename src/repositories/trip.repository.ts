@@ -97,7 +97,21 @@ export function listTrips(params: {
   return prisma.$transaction([
     prisma.trip.findMany({
       where,
-      include: { driverProfile: { include: { user: true } } },
+      include: {
+        driverProfile: { include: { user: true } },
+        passengers: {
+          include: {
+            request: {
+              select: {
+                id: true, passengerName: true, passengerPhone: true,
+                pickupAddress: true, dropoffAddress: true,
+                departureTime: true, seats: true, quotedPrice: true,
+              },
+            },
+          },
+          orderBy: { pickupOrder: "asc" },
+        },
+      },
       skip,
       take: params.limit,
       orderBy: { createdAt: "desc" },

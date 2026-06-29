@@ -13,7 +13,13 @@ export function findRequestById(id: string) {
 export function findRequestsByCustomer(customerId: string, status?: TripRequestStatus) {
   return prisma.tripRequest.findMany({
     where: { customerId, ...(status ? { status } : {}) },
-    include: { matches: { where: { status: "ACCEPTED" } } },
+    include: {
+      matches: {
+        where: { status: "ACCEPTED" },
+        include: { driverProfile: { include: { user: true } } },
+      },
+      tripPassenger: { select: { tripId: true } },
+    },
     orderBy: { createdAt: "desc" },
   });
 }

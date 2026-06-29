@@ -3,6 +3,8 @@ import { hash } from "bcryptjs";
 import { z } from "zod";
 import { ok, Errors } from "@/lib/api/response";
 import { prisma } from "@/lib/db/prisma";
+import { getClientIp } from "@/lib/security/ip";
+import { checkBruteForce, recordLoginAttempt } from "@/lib/security/brute-force";
 
 const RegisterSchema = z.object({
   email: z.string().email("Email không hợp lệ"),
@@ -12,12 +14,25 @@ const RegisterSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
+  const ip = getClientIp(req);
   const body = await req.json().catch(() => null);
   const parsed = RegisterSchema.safeParse(body);
   if (!parsed.success) return Errors.validation(parsed.error.errors[0].message);
 
+  // Brute-force check — treat register as a login-class action to prevent
+  // email enumeration via rapid registration attempts
+  const bruteCheck = await checkBruteForce(ip, parsed.data.email);
+  if (bruteCheck.blocked) {
+    const res = Errors.rateLimited(bruteCheck.reason ?? "Quá nhiều yêu cầu, thử lại sau");
+    return res;
+  }
+
   const existing = await prisma.user.findUnique({ where: { email: parsed.data.email } });
-  if (existing) return Errors.conflict("Email đã được sử dụng");
+  if (existing) {
+    // Record as a "failed" attempt so repeated probing counts against the limit
+    await recordLoginAttempt(ip, parsed.data.email, false);
+    return Errors.conflict("Email đã được sử dụng");
+  }
 
   const passwordHash = await hash(parsed.data.password, 12);
 
@@ -30,6 +45,9 @@ export async function POST(req: NextRequest) {
     },
     select: { id: true, email: true, fullName: true, role: true },
   });
+
+  // Record successful registration
+  await recordLoginAttempt(ip, parsed.data.email, true);
 
   return ok({ user }, 201);
 }

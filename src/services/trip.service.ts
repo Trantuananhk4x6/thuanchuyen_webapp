@@ -22,10 +22,11 @@ import {
 import { ensureWallet, creditPending } from "@/repositories/wallet.repository";
 import { updateDriverProfile } from "@/repositories/driver.repository";
 import { broadcastToTrip, broadcastToCustomer, broadcastToDriver } from "@/lib/supabase/realtime";
-import { notify } from "@/lib/notifications/notification.service";
+import { notify, notifyMany } from "@/lib/notifications/notification.service";
 import { heuristicOptimize, tspOptimize } from "@/lib/routing/optimizer";
 import type { StopPoint } from "@/lib/routing/optimizer";
 import { getActivePricing } from "@/repositories/pricing.repository";
+import { updateDriverStreak, matchCargoToTrip } from "@/services/cargo.service";
 
 const USE_TSP = process.env.USE_ROUTE_OPTIMIZER === "true";
 
@@ -40,8 +41,9 @@ export async function acceptMatch(matchId: string, driverProfileId: string) {
 
   const request = match.request;
   const route = match.driverRoute;
+  if (!route) throw new Error("Ghép chuyến không có lộ trình");
 
-  return prisma.$transaction(async (tx) => {
+  const tripId = await prisma.$transaction(async (tx) => {
     // Find or create trip for this route
     let trip = await tx.trip.findFirst({
       where: {
@@ -68,7 +70,7 @@ export async function acceptMatch(matchId: string, driverProfileId: string) {
       throw new Error("Không đủ chỗ trống");
     }
 
-    const passenger = await tx.tripPassenger.create({
+    await tx.tripPassenger.create({
       data: {
         trip: { connect: { id: trip.id } },
         request: { connect: { id: request.id } },
@@ -94,22 +96,22 @@ export async function acceptMatch(matchId: string, driverProfileId: string) {
       data: { status: "MATCHED" },
     });
 
-    await buildStopsForTrip(trip.id, driverProfileId);
-
-    const updatedTrip = await tx.trip.findUnique({
-      where: { id: trip.id },
-      include: {
-        passengers: { include: { request: true } },
-        stops: { orderBy: { order: "asc" } },
-        driverProfile: { include: { user: true } },
-      },
-    });
-
-    // Fire-and-forget notifications
-    void sendTripAcceptedNotifications(match, updatedTrip!);
-
-    return updatedTrip!;
+    // Return the trip ID; stops will be rebuilt AFTER the transaction commits
+    return trip.id;
   });
+
+  // Build optimized stops after the transaction has committed so all
+  // passengers are visible to the main prisma client
+  await buildStopsForTrip(tripId, driverProfileId).catch(() => {
+    // non-fatal — trip is usable even with unoptimized stops
+  });
+
+  const updatedTrip = await findTripById(tripId);
+  if (!updatedTrip) throw new Error("Không tìm thấy chuyến sau khi tạo");
+
+  void sendTripAcceptedNotifications(match, updatedTrip);
+
+  return updatedTrip;
 }
 
 // ─── Rebuild optimized stops for a trip ──────────────────────────────────────
@@ -156,7 +158,7 @@ export async function buildStopsForTrip(tripId: string, driverProfileId: string)
   const optimized =
     USE_TSP && rawStops.length <= 12
       ? await tspOptimize(rawStops, driverLat, driverLng)
-      : heuristicOptimize(rawStops, driverLat, driverLng);
+      : await heuristicOptimize(rawStops, driverLat, driverLng);
 
   const stopsData = optimized.map((s) => ({
     tripId,
@@ -200,10 +202,37 @@ export async function startTrip(tripId: string, driverProfileId: string) {
 
   await broadcastToTrip(tripId, "trip.status", { status: "ONGOING" });
 
+  const driverName = trip.driverProfile.user.fullName ?? trip.driverProfile.user.phone ?? "Tài xế";
+  const plate      = trip.driverProfile.vehiclePlate;
+  const appUrl     = process.env.NEXT_PUBLIC_APP_URL ?? "https://thuanduong.vn";
+  const trackingUrl = `${appUrl}/customer/trips/${tripId}`;
+
   const passengers = await findPassengersByTrip(tripId);
-  for (const p of passengers) {
-    await broadcastToCustomer(p.customerId, "request.accepted", { tripId });
-  }
+
+  await Promise.allSettled(
+    passengers.map(async (p) => {
+      // Realtime broadcast
+      broadcastToCustomer(p.customerId, "trip.started", { tripId }).catch(() => {});
+
+      // Fetch passenger request data for personalised email
+      const passengerWithRequest = trip.passengers.find((tp) => tp.id === p.id);
+      const req = passengerWithRequest?.request;
+
+      void notify({
+        userId: p.customerId,
+        event: "TRIP_STARTED",
+        templateData: {
+          passengerName:  req?.passengerName ?? "Quý khách",
+          driverName,
+          plate,
+          pickupAddress:  req?.pickupAddress  ?? "",
+          dropoffAddress: req?.dropoffAddress ?? "",
+          pickupOrder:    String(p.pickupOrder ?? 1),
+          trackingUrl,
+        },
+      });
+    }),
+  );
 
   return updated;
 }
@@ -279,6 +308,7 @@ export async function completeTrip(tripId: string, driverProfileId: string) {
   const updated = await updateTrip(tripId, { status: "COMPLETED", completedAt: new Date() });
 
   await updateDriverProfile(driverProfileId, { totalTrips: { increment: 1 } });
+  void updateDriverStreak(driverProfileId);
 
   const pricing = await getActivePricing();
   const commission = pricing?.commissionPct ?? 0.15;
@@ -320,22 +350,27 @@ async function sendTripAcceptedNotifications(
   trip: NonNullable<Awaited<ReturnType<typeof findTripById>>>,
 ) {
   if (!match) return;
-  const passengers = await findPassengersByTrip(trip.id);
-  const totalPassengers = passengers.length;
+  const totalPassengers = trip.passengers.length;
   const driverName = trip.driverProfile.user.fullName ?? "Tài xế";
   const plate = trip.driverProfile.vehiclePlate;
-  const departureTime = trip.driverProfile.user.updatedAt.toISOString();
 
-  for (const p of passengers) {
+  for (const p of trip.passengers) {
+    const departureTime = p.request?.departureTime?.toISOString() ?? "";
+    const customerUser = await prisma.user.findUnique({
+      where: { id: p.customerId },
+      select: { phone: true, email: true },
+    }).catch(() => null);
+
     await notify({
       userId: p.customerId,
-      phone: "",
+      phone:  customerUser?.phone ?? undefined,
+      email:  customerUser?.email ?? undefined,
       event: "TRIP_ACCEPTED",
       templateData: {
         driverName,
         plate,
         departureTime,
-        pickupOrder: String(p.pickupOrder ?? 1),
+        pickupOrder:     String(p.pickupOrder ?? 1),
         totalPassengers: String(totalPassengers),
       },
     });

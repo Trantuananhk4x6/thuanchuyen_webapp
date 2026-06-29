@@ -6,6 +6,7 @@ export interface AuthUser {
   email: string | null;
   fullName: string | null;
   role: string;
+  phone?: string | null;
 }
 
 export function useAuth() {
@@ -14,10 +15,11 @@ export function useAuth() {
 
   const user: AuthUser | null = session?.user
     ? {
-        id: session.user.id,
-        email: session.user.email ?? null,
-        fullName: session.user.name ?? null,
-        role: (session.user as { role?: string }).role ?? "CUSTOMER",
+        id:       session.user.id,
+        email:    session.user.email ?? null,
+        fullName: session.user.name  ?? null,
+        role:     session.user.role  ?? "CUSTOMER",
+        phone:    session.user.phone ?? null,
       }
     : null;
 

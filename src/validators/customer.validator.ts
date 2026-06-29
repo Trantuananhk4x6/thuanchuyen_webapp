@@ -20,14 +20,18 @@ export const CreateTripRequestSchema = z.object({
   dropoffAddress: z.string().min(1).max(500),
   departureTime: z.string().datetime(),
   seats: z.number().int().min(1).max(9),
+  passengerName: z.string().min(1).max(100),
+  passengerPhone: z.string().min(9).max(12).regex(/^[0-9]+$/, "Số điện thoại chỉ gồm chữ số"),
+  note: z.string().max(300).optional(),
   cargoWeightKg: z.number().min(0).max(10000).optional(),
   bookingMode: z.enum(["OPEN_WAIT", "DIRECT_BOOK"]).default("OPEN_WAIT"),
   targetDriverId: z.string().cuid().optional(),
+  voucherCode: z.string().max(50).optional(),
 });
 
 export const CreatePaymentSchema = z.object({
   tripId: z.string().cuid(),
-  gateway: z.enum(["VNPAY", "MOMO"]),
+  gateway: z.enum(["PAYOS", "WALLET"]),
 });
 
 export const CreateRatingSchema = z.object({
@@ -45,7 +49,7 @@ export const CreateReportSchema = z.object({
 });
 
 export const ListTripsSchema = z.object({
-  status: z.enum(["PENDING", "ACTIVE", "ONGOING", "COMPLETED", "CANCELLED"]).optional(),
+  status: z.enum(["PENDING", "MATCHED", "CANCELLED", "EXPIRED"]).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });

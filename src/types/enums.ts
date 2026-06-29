@@ -8,7 +8,7 @@ export type StopType = "PICKUP" | "DROPOFF";
 export type StopStatus = "PENDING" | "DONE" | "SKIPPED";
 export type MatchStatus = "OFFERED" | "ACCEPTED" | "REJECTED" | "EXPIRED";
 export type PaymentStatus = "PENDING" | "PAID" | "FAILED" | "REFUNDED";
-export type PaymentGateway = "VNPAY" | "MOMO" | "WALLET";
+export type PaymentGateway = "PAYOS" | "WALLET";
 export type WithdrawalStatus = "PENDING" | "APPROVED" | "REJECTED" | "PROCESSING" | "DONE";
 export type NotificationChannel = "EMAIL" | "ZALO" | "IN_APP" | "PUSH";
 export type NotificationStatus = "PENDING" | "SENT" | "FAILED";
@@ -33,5 +33,6 @@ export const NotificationEvent = {
   WITHDRAWAL_REJECTED: "WITHDRAWAL_REJECTED",
   KYC_APPROVED: "KYC_APPROVED",
   KYC_REJECTED: "KYC_REJECTED",
+  CARGO_MATCHED: "CARGO_MATCHED",
 } as const;
 export type NotificationEvent = (typeof NotificationEvent)[keyof typeof NotificationEvent];

@@ -1,13 +1,14 @@
-import { PrismaAdapter } from "@auth/prisma-adapter";
 import { compare } from "bcryptjs";
 import { createHash } from "crypto";
 import type { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import GoogleProvider from "next-auth/providers/google";
 import { prisma } from "@/lib/db/prisma";
+import { buildAdapter } from "./adapter";
+import { checkBruteForce, recordLoginAttempt } from "@/lib/security/brute-force";
 
 export const authOptions: NextAuthOptions = {
-  adapter: PrismaAdapter(prisma) as never,
+  adapter: buildAdapter(),
   session: { strategy: "jwt" },
   pages: { signIn: "/login", error: "/login" },
 
@@ -87,19 +88,42 @@ export const authOptions: NextAuthOptions = {
       credentials: {
         email:    { label: "Email", type: "email" },
         password: { label: "Mật khẩu", type: "password" },
+        ip:       { label: "IP", type: "text" },
       },
-      async authorize(credentials) {
+      async authorize(credentials, req) {
         if (!credentials?.email || !credentials?.password) return null;
+
+        // Extract real IP from request headers (server-side, not spoofable by client)
+        const headers = req?.headers as Record<string, string | string[]> | undefined;
+        const getHeader = (name: string) => {
+          const v = headers?.[name];
+          return Array.isArray(v) ? v[0] : v;
+        };
+        const ip = getHeader("cf-connecting-ip")
+          ?? getHeader("x-real-ip")
+          ?? (getHeader("x-forwarded-for") ?? "").split(",")[0].trim()
+          ?? "unknown";
+
+        // Brute-force check
+        const bf = await checkBruteForce(ip, credentials.email);
+        if (bf.blocked) throw new Error(bf.reason ?? "Tài khoản tạm khóa");
 
         const user = await prisma.user.findUnique({
           where: { email: credentials.email },
         });
-        if (!user?.passwordHash) throw new Error("Email chưa đăng ký mật khẩu");
+        if (!user?.passwordHash) {
+          void recordLoginAttempt(ip, credentials.email, false);
+          throw new Error("Email chưa đăng ký mật khẩu");
+        }
         if (user.isBlocked) throw new Error("Tài khoản đã bị khóa");
 
         const valid = await compare(credentials.password, user.passwordHash);
-        if (!valid) throw new Error("Mật khẩu không đúng");
+        if (!valid) {
+          void recordLoginAttempt(ip, credentials.email, false);
+          throw new Error("Mật khẩu không đúng");
+        }
 
+        void recordLoginAttempt(ip, credentials.email, true);
         return {
           id: user.id,
           email: user.email ?? "",
@@ -113,15 +137,24 @@ export const authOptions: NextAuthOptions = {
   callbacks: {
     async jwt({ token, user }) {
       if (user) {
-        const dbUser = await prisma.user.findUnique({ where: { id: user.id } });
         token.userId = user.id;
-        token.role = dbUser?.role ?? "CUSTOMER";
+      }
+      // Luôn refresh role từ DB để đảm bảo tính chính xác
+      if (token.userId) {
+        const dbUser = await prisma.user.findUnique({
+          where: { id: token.userId as string },
+          select: { role: true, isBlocked: true, phone: true },
+        });
+        token.role  = dbUser?.role  ?? "CUSTOMER";
+        token.phone = dbUser?.phone ?? null;
+        if (dbUser?.isBlocked) token.blocked = true;
       }
       return token;
     },
     async session({ session, token }) {
-      session.user.id = token.userId as string;
-      session.user.role = token.role as string;
+      session.user.id    = token.userId as string;
+      session.user.role  = token.role  as string;
+      session.user.phone = token.phone as string | null | undefined;
       return session;
     },
   },

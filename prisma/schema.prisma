@@ -76,8 +76,7 @@ enum PaymentStatus {
 }
 
 enum PaymentGateway {
-  VNPAY
-  MOMO
+  PAYOS
   WALLET
 }
 
@@ -109,6 +108,14 @@ enum ReportStatus {
   DISMISSED
 }
 
+enum CargoStatus {
+  PENDING
+  MATCHED
+  PICKED_UP
+  DELIVERED
+  CANCELLED
+}
+
 enum DocumentType {
   CCCD_FRONT
   CCCD_BACK
@@ -131,6 +138,38 @@ enum WalletTxType {
   REFUND
 }
 
+enum VoucherType {
+  PERCENT
+  FIXED_AMOUNT
+  FREE_TRIP
+}
+
+enum VoucherStatus {
+  ACTIVE
+  PAUSED
+  EXPIRED
+  EXHAUSTED
+}
+
+enum BannerPosition {
+  HOME_TOP
+  HOME_BOTTOM
+  TRIP_LISTING
+  BOOKING_CONFIRM
+}
+
+enum EventStatus {
+  DRAFT
+  ACTIVE
+  ENDED
+}
+
+enum PostStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
 // ─── Models ───────────────────────────────────────────────────────────────────
 
 model User {
@@ -148,6 +187,7 @@ model User {
 
   driverProfile   DriverProfile?
   tripRequests    TripRequest[]
+  cargoSent       CargoRequest[]    @relation("CargoSender")
   notifications   NotificationLog[]
   devices         Device[]
   ratingsGiven    Rating[]          @relation("RatingsGiven")
@@ -157,6 +197,7 @@ model User {
   refreshTokens   RefreshToken[]
   accounts        Account[]
   sessions        Session[]
+  messages        Message[]
 
   @@index([phone])
   @@index([email])
@@ -272,6 +313,9 @@ model DriverProfile {
   verificationStatus VerificationStatus @default(NONE)
   rejectReason       String?
   isOnline           Boolean            @default(false)
+  currentLat         Float?
+  currentLng         Float?
+  locationUpdatedAt  DateTime?
   rating             Float              @default(5.0)
   totalTrips         Int                @default(0)
   createdAt          DateTime           @default(now())
@@ -284,6 +328,7 @@ model DriverProfile {
   wallet      DriverWallet?
   withdrawals WithdrawalRequest[]
   matches     TripMatch[]
+  streak      DriverStreak?
 
   @@index([userId])
   @@index([verificationStatus])
@@ -331,26 +376,29 @@ model DriverRoute {
 }
 
 model TripRequest {
-  id             String            @id @default(cuid())
-  customerId     String
-  pickupAddress  String
-  pickupLat      Float
-  pickupLng      Float
-  dropoffAddress String
-  dropoffLat     Float
-  dropoffLng     Float
-  departureTime  DateTime
-  seats          Int               @default(1)
-  cargoWeightKg  Float?
-  bookingMode    BookingMode       @default(OPEN_WAIT)
-  targetDriverId String?
-  quotedPrice    Int
-  distanceKm     Float
-  durationMin    Int
-  status         TripRequestStatus @default(PENDING)
-  expiresAt      DateTime
-  createdAt      DateTime          @default(now())
-  updatedAt      DateTime          @updatedAt
+  id              String            @id @default(cuid())
+  customerId      String
+  passengerName   String
+  passengerPhone  String
+  note            String?
+  pickupAddress   String
+  pickupLat       Float
+  pickupLng       Float
+  dropoffAddress  String
+  dropoffLat      Float
+  dropoffLng      Float
+  departureTime   DateTime
+  seats           Int               @default(1)
+  cargoWeightKg   Float?
+  bookingMode     BookingMode       @default(OPEN_WAIT)
+  targetDriverId  String?
+  quotedPrice     Int
+  distanceKm      Float
+  durationMin     Int
+  status          TripRequestStatus @default(PENDING)
+  expiresAt       DateTime
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
 
   customer      User           @relation(fields: [customerId], references: [id])
   matches       TripMatch[]
@@ -364,7 +412,7 @@ model TripRequest {
 model TripMatch {
   id              String      @id @default(cuid())
   requestId       String
-  driverRouteId   String
+  driverRouteId   String?
   driverProfileId String
   detourKm        Float
   fareShare       Int
@@ -375,7 +423,7 @@ model TripMatch {
   expiresAt       DateTime
 
   request       TripRequest   @relation(fields: [requestId], references: [id])
-  driverRoute   DriverRoute   @relation(fields: [driverRouteId], references: [id])
+  driverRoute   DriverRoute?  @relation(fields: [driverRouteId], references: [id])
   driverProfile DriverProfile @relation(fields: [driverProfileId], references: [id])
 
   @@index([driverProfileId, status])
@@ -401,6 +449,8 @@ model Trip {
   passengers    TripPassenger[]
   stops         TripStop[]
   payments      Payment[]
+  cargos        CargoRequest[]
+  messages      Message[]
 
   @@index([driverProfileId, status])
   @@map("trips")
@@ -608,6 +658,50 @@ model AreaPricing {
   @@map("area_pricing")
 }
 
+model CargoRequest {
+  id              String      @id @default(cuid())
+  senderId        String
+  receiverName    String
+  receiverPhone   String
+  pickupAddress   String
+  pickupLat       Float
+  pickupLng       Float
+  dropoffAddress  String
+  dropoffLat      Float
+  dropoffLng      Float
+  weightKg        Float
+  description     String      @default("")
+  quotedPrice     Int
+  status          CargoStatus @default(PENDING)
+  tripId          String?
+  assignedAt      DateTime?
+  deliveredAt     DateTime?
+  expiresAt       DateTime
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  sender User  @relation("CargoSender", fields: [senderId], references: [id])
+  trip   Trip? @relation(fields: [tripId], references: [id])
+
+  @@index([senderId, status])
+  @@index([status, expiresAt])
+  @@map("cargo_requests")
+}
+
+model DriverStreak {
+  id              String    @id @default(cuid())
+  driverProfileId String    @unique
+  currentStreak   Int       @default(0)
+  longestStreak   Int       @default(0)
+  lastTripDate    DateTime?
+  bonusEarnedTotal Int      @default(0)
+  updatedAt       DateTime  @updatedAt
+
+  driverProfile DriverProfile @relation(fields: [driverProfileId], references: [id], onDelete: Cascade)
+
+  @@map("driver_streaks")
+}
+
 model CargoConfig {
   id          String   @id @default(cuid())
   enabled     Boolean  @default(true)
@@ -617,4 +711,204 @@ model CargoConfig {
   updatedAt   DateTime @updatedAt
 
   @@map("cargo_config")
+}
+
+model Voucher {
+  id            String        @id @default(cuid())
+  code          String        @unique
+  name          String
+  description   String?
+  type          VoucherType
+  value         Float
+  minOrderValue Int           @default(0)
+  maxDiscount   Int?
+  usageLimit    Int?
+  usedCount     Int           @default(0)
+  userLimit     Int           @default(1)
+  startsAt      DateTime
+  expiresAt     DateTime
+  status        VoucherStatus @default(ACTIVE)
+  targetRole    UserRole?
+  createdBy     String
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  usages VoucherUsage[]
+
+  @@index([code])
+  @@index([status, expiresAt])
+  @@map("vouchers")
+}
+
+model VoucherUsage {
+  id        String   @id @default(cuid())
+  voucherId String
+  userId    String
+  tripId    String?
+  discount  Int
+  usedAt    DateTime @default(now())
+
+  voucher Voucher @relation(fields: [voucherId], references: [id])
+
+  @@index([voucherId, userId])
+  @@index([userId])
+  @@map("voucher_usages")
+}
+
+model Banner {
+  id         String         @id @default(cuid())
+  title      String
+  imageUrl   String
+  linkUrl    String?
+  position   BannerPosition
+  sortOrder  Int            @default(0)
+  active     Boolean        @default(true)
+  startsAt   DateTime?
+  expiresAt  DateTime?
+  clickCount Int            @default(0)
+  viewCount  Int            @default(0)
+  createdBy  String
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  @@index([position, active])
+  @@map("banners")
+}
+
+model PromotionEvent {
+  id             String      @id @default(cuid())
+  name           String
+  description    String
+  imageUrl       String?
+  type           String
+  config         Json
+  targetAudience String?
+  status         EventStatus @default(DRAFT)
+  startsAt       DateTime
+  endsAt         DateTime
+  budget         Int?
+  usedBudget     Int         @default(0)
+  createdBy      String
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  @@index([status, startsAt])
+  @@map("promotion_events")
+}
+
+model BlogPost {
+  id         String     @id @default(cuid())
+  slug       String     @unique
+  title      String
+  summary    String
+  content    String     @db.Text
+  coverImage String?
+  tags       String[]
+  category   String     @default("TIN_TUC")
+  status     PostStatus @default(DRAFT)
+  seoTitle   String?
+  seoDesc    String?
+  readTime   Int        @default(3)
+  viewCount  Int        @default(0)
+  authorId   String
+  publishedAt DateTime?
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+
+  @@index([status, publishedAt])
+  @@index([slug])
+  @@map("blog_posts")
+}
+
+model SecurityEvent {
+  id        String   @id @default(cuid())
+  type      String
+  ip        String
+  userId    String?
+  path      String
+  userAgent String?
+  metadata  Json?
+  severity  String   @default("LOW")
+  createdAt DateTime @default(now())
+
+  @@index([ip, createdAt])
+  @@index([type, createdAt])
+  @@index([userId, createdAt])
+  @@map("security_events")
+}
+
+model IpBlock {
+  id        String    @id @default(cuid())
+  ip        String    @unique
+  reason    String
+  blockedAt DateTime  @default(now())
+  expiresAt DateTime?
+  blockedBy String?
+
+  @@index([ip])
+  @@map("ip_blocks")
+}
+
+model LandingConfig {
+  id String @id @default(cuid())
+  key String @unique @default("main")
+
+  // Navbar
+  navBrand String @default("Thuận Chuyến")
+  navItems Json   @default("[]")
+
+  // Hero
+  heroBadge     String @default("Thuận đường · Thuận chuyến · Thuận người")
+  heroTitle     String @default("Mỗi cuốc xe —")
+  heroHighlight String @default("một câu chuyện người")
+  heroSubtitle  String @default("Tài xế không còn trống xe về. Hành khách không còn trả giá cao.\nThuận Chuyến kết nối họ lại — bằng AI, bằng trái tim.")
+  heroFeatures  Json   @default("[]")
+
+  // Social proof row
+  socialVisible Boolean @default(true)
+  socialTitle   String  @default("Hàng ngàn tài xế & hành khách tin dùng")
+  socialSub     String  @default("Tham gia cộng đồng Thuận Chuyến ngay hôm nay")
+
+  // Below-fold sections (ordered JSON array)
+  sections Json @default("[]")
+
+  // Footer
+  footerGroups Json   @default("[]")
+  footerCopy   String @default("© 2025 Thuận Chuyến. All rights reserved.")
+
+  updatedBy String?
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+
+  @@map("landing_configs")
+}
+
+model LoginAttempt {
+  id        String   @id @default(cuid())
+  ip        String
+  email     String
+  success   Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([ip, createdAt])
+  @@index([email, createdAt])
+  @@map("login_attempts")
+}
+
+model Message {
+  id        String    @id @default(cuid())
+  tripId    String
+  senderId  String
+  type      String    @default("TEXT")
+  content   String
+  metadata  Json?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  trip   Trip @relation(fields: [tripId], references: [id])
+  sender User @relation(fields: [senderId], references: [id])
+
+  @@index([tripId, createdAt])
+  @@index([senderId])
+  @@map("messages")
 }

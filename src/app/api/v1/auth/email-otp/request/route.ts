@@ -1,4 +1,4 @@
-import { NextRequest } from "next/server";
+﻿import { NextRequest } from "next/server";
 import { createHash, randomInt } from "crypto";
 import { Resend } from "resend";
 import { z } from "zod";
@@ -35,13 +35,13 @@ export async function POST(req: NextRequest) {
 
   try {
     await resend.emails.send({
-      from: process.env.EMAIL_FROM ?? "Thuận Đường <onboarding@resend.dev>",
+      from: process.env.EMAIL_FROM ?? "Thuận Chuyến <onboarding@resend.dev>",
       to: email,
-      subject: `${code} là mã OTP của bạn - Thuận Đường`,
+      subject: `${code} là mã OTP của bạn - Thuận Chuyến`,
       html: `
         <div style="font-family:sans-serif;max-width:480px;margin:auto;padding:32px;background:#f9fafb;border-radius:12px">
           <div style="background:#fff;border-radius:8px;padding:32px;box-shadow:0 1px 3px rgba(0,0,0,.1)">
-            <h2 style="color:#2563eb;margin:0 0 8px">🚌 Thuận Đường</h2>
+            <h2 style="color:#2563eb;margin:0 0 8px">🚌 Thuận Chuyến</h2>
             <p style="color:#4b5563;margin:0 0 24px">Mã xác thực đăng nhập của bạn:</p>
             <div style="background:#eff6ff;border:2px dashed #93c5fd;border-radius:8px;padding:20px;text-align:center;margin-bottom:24px">
               <span style="font-size:40px;font-weight:700;letter-spacing:12px;color:#1d4ed8">${code}</span>

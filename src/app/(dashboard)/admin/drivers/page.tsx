@@ -27,11 +27,13 @@ export default function AdminDriversPage() {
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [rejectTarget, setRejectTarget] = useState<string | null>(null);
+  const [error, setError] = useState("");
 
   const load = () => {
-    setLoading(true);
+    setLoading(true); setError("");
     api.get<{ items: Driver[]; total: number }>(`/admin/drivers?status=${status}&limit=50`)
       .then((r) => { setItems(r.data.items); setTotal(r.data.total); })
+      .catch(() => setError("Không tải được danh sách tài xế"))
       .finally(() => setLoading(false));
   };
 
@@ -73,6 +75,10 @@ export default function AdminDriversPage() {
           <option value="REJECTED">Từ chối</option>
         </select>
       </div>
+
+      {error && (
+        <div className="alert alert-error mb-4">{error}</div>
+      )}
 
       {rejectTarget && (
         <div className="card mb-4">

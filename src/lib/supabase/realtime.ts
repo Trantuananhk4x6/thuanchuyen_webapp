@@ -10,18 +10,19 @@ export type RealtimeEvent =
   | "match.offered"
   | "request.accepted"
   | "payment.required"
-  | "trip.completed";
+  | "payment.success"
+  | "cargo.matched"
+  | "trip.completed"
+  | "chat.message"
+  | "trip.started";
 
 export async function broadcastToTrip(
   tripId: string,
   event: RealtimeEvent,
   payload: Record<string, unknown>,
 ) {
-  await supabase.channel(`trip:${tripId}`).send({
-    type: "broadcast",
-    event,
-    payload,
-  });
+  if (!supabase) return;
+  await supabase.channel(`trip:${tripId}`).send({ type: "broadcast", event, payload });
 }
 
 export async function broadcastToDriver(
@@ -29,11 +30,8 @@ export async function broadcastToDriver(
   event: RealtimeEvent,
   payload: Record<string, unknown>,
 ) {
-  await supabase.channel(`driver:${driverId}`).send({
-    type: "broadcast",
-    event,
-    payload,
-  });
+  if (!supabase) return;
+  await supabase.channel(`driver:${driverId}`).send({ type: "broadcast", event, payload });
 }
 
 export async function broadcastToCustomer(
@@ -41,9 +39,6 @@ export async function broadcastToCustomer(
   event: RealtimeEvent,
   payload: Record<string, unknown>,
 ) {
-  await supabase.channel(`customer:${customerId}`).send({
-    type: "broadcast",
-    event,
-    payload,
-  });
+  if (!supabase) return;
+  await supabase.channel(`customer:${customerId}`).send({ type: "broadcast", event, payload });
 }

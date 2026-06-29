@@ -55,9 +55,14 @@ export async function apiFetch<T = unknown>(
     if (token) res = await doFetch(token);
   }
 
-  const json = await res.json();
-  if (!json.success) throw new Error(json.error?.message ?? "Lỗi API");
-  return json;
+  let json: Record<string, unknown>;
+  try {
+    json = await res.json();
+  } catch {
+    throw new Error(`Lỗi server (${res.status}). Vui lòng thử lại.`);
+  }
+  if (!json.success) throw new Error((json.error as { message?: string })?.message ?? "Lỗi API");
+  return json as { data: T; success: true };
 }
 
 export const api = {

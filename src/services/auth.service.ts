@@ -15,7 +15,6 @@ import {
   signRefreshToken,
   verifyRefreshToken,
   hashToken,
-  generateOpaqueToken,
   refreshTokenExpiresAt,
 } from "@/lib/auth/jwt";
 import { sanitizePhone } from "@/lib/security/sanitize";
@@ -83,11 +82,7 @@ export async function refreshTokenPair(rawRefreshToken: string) {
 
 async function issueTokens(userId: string, role: string) {
   const payload = { userId, role };
-  const [accessToken, opaqueRefresh] = await Promise.all([
-    signAccessToken(payload),
-    Promise.resolve(generateOpaqueToken()),
-  ]);
-
+  const accessToken = await signAccessToken(payload);
   const refreshToken = await signRefreshToken(payload);
   const tokenHash = hashToken(refreshToken);
   await createRefreshToken({ userId, tokenHash, expiresAt: refreshTokenExpiresAt() });
